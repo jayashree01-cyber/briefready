@@ -1,0 +1,108 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BriefReady</title>
+<style>
+body{margin:0;font-family:Segoe UI,Arial;background:#f4f3ff;color:#1e1b4b}
+header{background:linear-gradient(120deg,#6d28d9,#db2777,#f97316);color:white;padding:32px 16px;text-align:center}
+main{max-width:760px;margin:auto;padding:16px}
+.card{background:white;border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 6px 20px #6d28d922}
+textarea{width:100%;box-sizing:border-box;border:2px solid #ddd6fe;border-radius:10px;padding:10px;font:inherit}
+button{background:linear-gradient(90deg,#6d28d9,#db2777);color:white;border:0;border-radius:10px;padding:11px 20px;margin-top:10px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.item{border-left:6px solid;border-radius:8px;padding:10px;margin:8px 0}
+.green{border-color:#16a34a;background:#dcfce7}
+.orange{border-color:#f59e0b;background:#fef3c7}
+.red{border-color:#dc2626;background:#fee2e2}
+.blue{border-color:#2563eb;background:#dbeafe}
+</style>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState } = React;
+
+function colour(line) {
+  if (line.startsWith("- Unclear")) return "item orange";
+  if (line.startsWith("- Missing")) return "item red";
+  if (line.startsWith("- ")) return "item green";
+  return "item blue";
+}
+
+function App() {
+  const [msg, setMsg] = useState("");
+  const [brief, setBrief] = useState("");
+  const [reply, setReply] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(text) {
+    if (!text.trim()) { setNote("Please paste the client message first."); return; }
+    setBusy(true);
+    setNote("🤖 Agents are working...");
+    try {
+      const res = await fetch("/api/analyse", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text: text})
+      });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setBrief(data.reply);
+      setMsg(text);
+      setReply("");
+      setNote("✅ Done. Check the brief before copying.");
+    } catch (e) {
+      setNote("⚠️ Something went wrong. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(brief); setNote("📋 Copied!"); }
+    catch (e) { setNote("Copy failed. Select the text and copy it."); }
+  }
+
+  const lines = brief.split("\n").filter(l => l.trim());
+
+  return (
+    <div>
+      <header>
+        <h1>📝 BriefReady</h1>
+        <p>Don’t guess. Show proof. Ask.</p>
+      </header>
+      <main>
+        <div className="card">
+          <h3>1. Paste the client’s message</h3>
+          <textarea rows="5" value={msg} onChange={e => setMsg(e.target.value)} placeholder="Hi, build a website for my bakery..." />
+          <button disabled={busy} onClick={() => send(msg)}>✨ Analyse request</button>
+          <p>{note}</p>
+        </div>
+        {brief && <div>
+          <div className="card">
+            <h3>2. Review</h3>
+            {lines.map((l, i) => /^(CONFIRMED|UNCLEAR|QUESTIONS|Agents)/.test(l)
+              ? <h4 key={i}>{l}</h4>
+              : <div key={i} className={colour(l)}>{l.replace(/^- /, "")}</div>)}
+          </div>
+          <div className="card">
+            <h3>3. Edit and copy the brief</h3>
+            <textarea rows="12" value={brief} onChange={e => setBrief(e.target.value)} />
+            <button onClick={copy}>📋 Copy brief</button>
+          </div>
+          <div className="card">
+            <h3>4. Client replied?</h3>
+            <textarea rows="3" value={reply} onChange={e => setReply(e.target.value)} placeholder="Paste the reply here" />
+            <button disabled={busy} onClick={() => reply.trim() ? send(msg + "\nClient reply: " + reply) : setNote("Paste the reply first.")}>🔄 Update brief</button>
+            <p>{note}</p>
+          </div>
+        </div>}
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
