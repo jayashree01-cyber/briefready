@@ -22,31 +22,39 @@ def language(text):
     if re.search(r"[\u0B80-\u0BFF]", text):
         return "Tamil, written in Tamil script"
     words = set(re.findall(r"[a-z]+", text.lower()))
-    tanglish = {"venum", "vendum", "irukanum", "irukkanum", "enga", "engaluku", "namma", "oru", "illa", "iruku", "irukku", "pannanum", "pannunga", "kudunga", "seekiram", "mudichu", "nalla", "enna", "epdi", "romba", "venam", "aana"}
-    if words & tanglish:
+    tanglish = {"venum", "vendum", "irukanum", "irukkanum", "enga", "engaluku", "namma", "oru", "illa", "iruku", "irukku", "pannanum", "pannunga", "kudunga", "seekiram", "mudichu", "nalla", "enna", "epdi", "romba", "venam", "aana", "sollunga", "podunga", "kadai", "evlo", "eppo", "panna", "pannu", "vechu", "kitta"}
+    if words & tanglish or any(re.search(r"(unga|anum|kku)$", w) for w in words):
         return "Tanglish (Tamil spoken language written in English letters, never Tamil script)"
     return "English"
 
 def ask(task, text, lang):
-    out = client.chat.completions.create(model="openai/gpt-oss-120b",
-        messages=[{"role": "system", "content": task + f" IMPORTANT: write every sentence you produce in {lang}, even if the input is in another language. Keep JSON keys, the prefixes Unclear: and Missing:, and exact quotes from the client unchanged. Reply only with a JSON list."},
-                  {"role": "user", "content": text}]).choices[0].message.content
-    return json.loads(re.search(r"\[.*\]", out, re.S).group())
+    for attempt in range(2):
+        out = client.chat.completions.create(model="openai/gpt-oss-120b",
+            messages=[{"role": "system", "content": task + f" IMPORTANT: write every sentence you produce in {lang}, even if the input is in another language. Keep JSON keys, the prefixes Unclear: and Missing:, and exact quotes from the client unchanged. Reply only with a JSON list."},
+                      {"role": "user", "content": text}]).choices[0].message.content
+        try:
+            items = json.loads(re.search(r"\[.*\]", out, re.S).group())
+            if isinstance(items, list):
+                return items
+        except (AttributeError, ValueError):
+            pass
+    return []
 
 def extractor(s):
-    facts = ask('List what the client clearly asked for. Never include vague words like modern or quickly. Each item: {"point": "", "quote": "exact words from the message"}', s["text"], language(s["text"]))
+    facts = ask('List what the client clearly asked for. The message may be very short, even one word, in any language or a mix. Never include vague words like modern or quickly, and never turn them into a point in any language (for example seekiram or nalla). If nothing is clear, return []. Each item: {"point": "", "quote": "exact words from the message"}', s["text"], language(s["text"]))
     return {"facts": facts, "done": s["done"] + ["Extractor"]}
 
 def ambiguity(s):
-    gaps = ask('List what is unclear (words like modern, quickly) or missing (pages, budget, deadline). Each item is a short string starting with Unclear: or Missing:', s["text"], language(s["text"]))
+    gaps = ask('List what is unclear (words like modern, quickly) or missing (pages, budget, deadline). Even if the message is one word or a greeting, list what is missing, starting with what the client wants. Each item is a short string starting with Unclear: or Missing:', s["text"], language(s["text"]))
+    gaps = [g for g in gaps if isinstance(g, str)] or ["Missing: project details"]
     return {"gaps": gaps, "done": s["done"] + ["Ambiguity"]}
 
 def verifier(s):
-    facts = [f for f in s["facts"] if f.get("quote") and f["quote"].lower() in s["text"].lower()]
+    facts = [f for f in s["facts"] if isinstance(f, dict) and f.get("point") and f.get("quote") and f["quote"].lower() in s["text"].lower()]
     return {"facts": facts, "done": s["done"] + ["Verifier"]}
 
 def question(s):
-    qs = ask("Write one short question for the client for each item, most important first. Each item is a string.", json.dumps(s["gaps"], ensure_ascii=False), language(s["text"]))
+    qs = ask("Write one short question for the client for each item, most important first. Each item is a string containing only the question, without repeating the item or any Unclear or Missing label.", json.dumps([re.sub(r"^(Unclear|Missing):\s*", "", g) for g in s["gaps"]], ensure_ascii=False), language(s["text"]))
     return {"questions": qs, "done": s["done"] + ["Question"]}
 
 def brief(s):
