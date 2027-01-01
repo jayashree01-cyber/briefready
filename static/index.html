@@ -55,7 +55,29 @@ function read(key, other) {
   try { return localStorage.getItem(key) || other; } catch (e) { return other; }
 }
 
-function Menu() {
+const TOPICS = [
+  [/\bcookies?\b|\bbiscuits?\b|குக்கீ/i, "🍪"],
+  [/\bbakery\b|\bbread\b|பேக்கரி/i, "🥐🍞"],
+  [/\bcakes?\b|கேக்/i, "🎂🧁"],
+  [/\brestaurant\b|\bfood\b|\bhotel\b|\bmenu\b|உணவு/i, "🍽️"],
+  [/\bcoffee\b|\btea\b|\bcafe\b/i, "☕"],
+  [/\bflowers?\b|\bflorist\b|பூ கடை/i, "🌸💐"],
+  [/\bcloth(es|ing)?\b|\bdress(es)?\b|\bboutique\b|\btextiles?\b|துணி/i, "👗"],
+  [/\bschool\b|\bcollege\b|\bstudents?\b|\btuition\b|பள்ளி/i, "🎓📚"],
+  [/\bhospital\b|\bclinic\b|\bdoctor\b|\bmedical\b/i, "🏥🩺"],
+  [/\bgym\b|\bfitness\b/i, "💪🏋️"],
+  [/\bsalon\b|\bbeauty\b|\bparlou?r\b/i, "💇💄"],
+  [/\btravel\b|\btours?\b|\btrips?\b/i, "✈️🧳"],
+  [/\bshop\b|\bstore\b|\be-?commerce\b|\bkadai\b|கடை/i, "🛍️"],
+  [/\bwebsite\b|\bapp\b|இணையதள/i, "💻"],
+  [/\bphotos?\b|\bimages?\b/i, "📸"],
+  [/\bcontact\b|\bphone\b/i, "📞"],
+  [/\bpayments?\b|\bbudget\b|\bprice\b/i, "💰"],
+  [/\bdeadline\b|\bdate\b|\bdays?\b|\bweeks?\b|\bquickly\b/i, "📅"]
+];
+const emojisFor = text => TOPICS.filter(t => t[0].test(text)).map(t => t[1]).join(" ");
+
+function Menu({onHistory}) {
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const [theme, setTheme] = useState(read("theme", "Sunset"));
@@ -72,7 +94,7 @@ function Menu() {
       <button className="dots" aria-label="Menu" onClick={() => setOpen(!open)}>⋮</button>
       {open && <div className="menu">
         <button onClick={() => location.reload()}>🆕 New brief</button>
-        <button onClick={() => { const el = document.getElementById("history"); if (el) el.scrollIntoView({behavior: "smooth"}); else alert("No history yet."); setOpen(false); }}>🕘 History</button>
+        <button onClick={() => { onHistory(); setOpen(false); }}>🕘 History</button>
         <button onClick={() => setSettings(!settings)}>⚙️ Settings</button>
         {settings && <div>
           <p>Theme: {theme}</p>
@@ -122,6 +144,14 @@ function App() {
     setListening(true);
   }
 
+  const [tab, setTab] = useState(0);
+  const show = n => ({display: tab === n ? "block" : "none"});
+  function openHistory() {
+    if (!history.length) { alert("No history yet."); return; }
+    setTab(0);
+    setTimeout(() => document.getElementById("history").scrollIntoView({behavior: "smooth"}), 50);
+  }
+
   function questionsOf(text) {
     const part = (text.split("QUESTIONS")[1] || "").split("Agents:")[0];
     return part.split("\n").map(l => l.trim()).filter(Boolean);
@@ -162,6 +192,7 @@ function App() {
       setList(toList(data.reply));
       setReplies(allReplies);
       setReply("");
+      setTab(1);
       saveHistory([{time: new Date().toLocaleString(), brief: data.reply, msg: original, replies: allReplies}, ...history].slice(0, 10));
       setNote("✅ Done. Check the brief before copying.");
     } catch (e) {
@@ -175,13 +206,19 @@ function App() {
   return (
     <div>
       <header>
-        <Menu />
+        <Menu onHistory={openHistory} />
         <h1>📝 BriefReady</h1>
         <p>Don’t guess. Show proof. Ask.</p>
       </header>
       <main>
-        <div className="card">
-          <h3>1. Paste the client’s message</h3>
+        {emojisFor(msg) && <div className="card" style={{textAlign: "center", fontSize: 40}}>{emojisFor(msg)}</div>}
+        <div style={{display: "flex", gap: 6, marginBottom: 12}}>
+          {["📥 Paste", "🔍 Review", "📝 Brief", "📤 Send"].map((name, n) =>
+            <button key={name} disabled={n > 0 && !brief} onClick={() => setTab(n)}
+              style={{flex: 1, padding: "10px 4px", outline: tab === n ? "3px solid #1e1b4b" : "none"}}>{n + 1}. {name}</button>)}
+        </div>
+        <div className="card" style={show(0)}>
+          <h3>💬 Paste the client’s message</h3>
           <p>⚠️ Remove private data before you paste or speak. Messages are sent to an AI service and saved in this browser's history.</p>
           <textarea rows="5" value={msg} onChange={e => setMsg(e.target.value)} placeholder="Hi, build a website for my bakery..." />
           <button disabled={busy} onClick={() => send(msg, [])}>✨ Analyse request</button>{" "}
@@ -193,21 +230,21 @@ function App() {
           <p>{note}</p>
         </div>
         {brief && <div>
-          <div className="card">
-            <h3>2. Review</h3>
+          <div className="card" style={show(1)}>
+            <h3>🔍 Review</h3>
             {lines.map((l, i) => /^(CONFIRMED|UNCLEAR|QUESTIONS|Agents)/.test(l)
               ? <h4 key={i}>{l}</h4>
-              : <div key={i} className={colour(l)}>{l.replace(/^- /, "")}</div>)}
+              : <div key={i} className={colour(l)}>{emojisFor(l)} {l.replace(/^- /, "")}</div>)}
           </div>
-          <div className="card">
-            <h3>3. Edit and copy the brief</h3>
+          <div className="card" style={show(2)}>
+            <h3>✏️ Edit and copy the brief</h3>
             <textarea rows="12" value={brief} onChange={e => setBrief(e.target.value)} />
             <button onClick={() => copyText(brief)}>📋 Copy brief</button>{" "}
             <button onClick={() => copyText(questionsOf(brief).join("\n"))}>❓ Copy questions</button>{" "}
             <button onClick={pdf}>📄 Export PDF</button>
           </div>
-          <div className="card">
-            <h3>Approve and send</h3>
+          <div className="card" style={show(3)}>
+            <h3>📤 Approve and send</h3>
             <p>Check the questions above, then approve. Any edit needs approval again.</p>
             <button onClick={() => setApproved(brief)}>✅ Approve</button>
             {approved === brief && <span>
@@ -215,8 +252,8 @@ function App() {
               {" "}<button onClick={() => { location.href = "mailto:?subject=Questions about your project&body=" + encodeURIComponent(questionsOf(brief).join("\n")); }}>✉️ Send by email</button>
             </span>}
           </div>
-          <div className="card">
-            <h3>Checklist</h3>
+          <div className="card" style={show(2)}>
+            <h3>☑️ Checklist</h3>
             <ul style={{padding: 0}}>
               {list.map((x, i) => <li key={i}>
                 <input type="checkbox" checked={x.done} onChange={e => change(i, {done: e.target.checked})} />
@@ -226,18 +263,18 @@ function App() {
             </ul>
             <button onClick={() => setList([...list, {text: "", done: false}])}>+ Add item</button>
           </div>
-          <div className="card">
-            <h3>4. Client replied?</h3>
+          <div className="card" style={show(3)}>
+            <h3>📩 Client replied?</h3>
             <textarea rows="3" value={reply} onChange={e => setReply(e.target.value)} placeholder="Paste the reply here" />
             <button disabled={busy} onClick={() => reply.trim() ? send(msg, [...replies, reply]) : setNote("Paste the reply first.")}>🔄 Update brief</button>
             <p>{note}</p>
           </div>
         </div>}
-        {history.length > 0 && <div className="card" id="history">
-          <h3>Version history</h3>
+        {history.length > 0 && <div className="card" id="history" style={show(0)}>
+          <h3>🕘 Version history</h3>
           {history.map((v, i) => <div key={i} className="item blue">
             {v.time} {" "}
-            <button onClick={() => { setBrief(v.brief); setMsg(v.msg); setReplies(v.replies); setList(toList(v.brief)); setNote("Version restored."); }}>Restore</button>
+            <button onClick={() => { setBrief(v.brief); setMsg(v.msg); setReplies(v.replies); setList(toList(v.brief)); setNote("Version restored."); setTab(1); }}>Restore</button>
           </div>)}
         </div>}
       </main>
