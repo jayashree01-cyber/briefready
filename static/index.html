@@ -55,6 +55,25 @@ function read(key, other) {
   try { return localStorage.getItem(key) || other; } catch (e) { return other; }
 }
 
+function tanglish(text) {
+  const vowel = {"அ":"a","ஆ":"aa","இ":"i","ஈ":"ee","உ":"u","ஊ":"oo","எ":"e","ஏ":"e","ஐ":"ai","ஒ":"o","ஓ":"o","ஔ":"au"};
+  const cons = {"க":"k","ங":"ng","ச":"s","ஜ":"j","ஞ":"nj","ட":"d","ண":"n","த":"th","ந":"n","ன":"n","ப":"p","ம":"m","ய":"y","ர":"r","ற":"r","ல":"l","ள":"l","ழ":"zh","வ":"v","ஷ":"sh","ஸ":"s","ஹ":"h"};
+  const sign = {"ா":"aa","ி":"i","ீ":"ee","ு":"u","ூ":"oo","ெ":"e","ே":"e","ை":"ai","ொ":"o","ோ":"o","ௌ":"au","்":""};
+  const t = text.normalize("NFC").replace(/ச்ச/g, "cச").replace(/ட்ட/g, "tட");
+  let out = "";
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c in cons) {
+      let base = cons[c];
+      if (c === "ச" && t[i - 1] === "c") base = "h";
+      if (c === "ட" && out.endsWith("t")) base = "";
+      if (t[i + 1] in sign) { out += base + sign[t[i + 1]]; i++; }
+      else out += base + "a";
+    } else out += vowel[c] || c;
+  }
+  return out;
+}
+
 const TOPICS = [
   [/\bcookies?\b|\bbiscuits?\b|குக்கீ/i, "🍪"],
   [/\bbakery\b|\bbread\b|பேக்கரி/i, "🥐🍞"],
@@ -129,12 +148,13 @@ function App() {
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Speech) { setNote("Voice input is not supported in this browser. Try Chrome."); return; }
     const r = new Speech();
-    r.lang = lang;
+    r.lang = lang === "tanglish" ? "ta-IN" : lang;
     r.continuous = true;
     r.onresult = e => {
       let said = "";
       for (let i = e.resultIndex; i < e.results.length; i++)
         if (e.results[i].isFinal) said += e.results[i][0].transcript;
+      if (lang === "tanglish") said = tanglish(said);
       if (said) setMsg(old => (old + " " + said).trim());
     };
     r.onerror = e => setNote("Microphone error: " + e.error);
@@ -226,6 +246,7 @@ function App() {
           <select value={lang} onChange={e => setLang(e.target.value)}>
             <option value="en-IN">English</option>
             <option value="ta-IN">தமிழ்</option>
+            <option value="tanglish">Tanglish</option>
           </select>
           <p>{note}</p>
         </div>
