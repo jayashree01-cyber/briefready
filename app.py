@@ -3,12 +3,12 @@ from typing import TypedDict
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
-from openai import OpenAI
+from openai import OpenAI, RateLimitError
 from langgraph.graph import StateGraph, START, END
 
 load_dotenv()
 app = FastAPI()
-client = OpenAI(api_key=os.getenv("LLM_API_KEY"), base_url="https://api.groq.com/openai/v1")
+client = OpenAI(api_key=os.getenv("LLM_API_KEY"), base_url="https://api.groq.com/openai/v1", max_retries=1)
 
 class S(TypedDict):
     text: str
@@ -27,11 +27,20 @@ def language(text):
         return "Tanglish (Tamil spoken language written in English letters, never Tamil script)"
     return "English"
 
+def chat(messages):
+    # 120b limit aana, 20b model-ku maarum
+    for model in ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]:
+        try:
+            return client.chat.completions.create(model=model, messages=messages, reasoning_effort="low").choices[0].message.content
+        except RateLimitError as e:
+            print("RATE LIMIT:", model, e)
+            error = e
+    raise error
+
 def ask(task, text, lang):
     for attempt in range(2):
-        out = client.chat.completions.create(model="openai/gpt-oss-120b",
-            messages=[{"role": "system", "content": task + f" IMPORTANT: write every sentence you produce in {lang}, even if the input is in another language. Keep JSON keys, the prefixes Unclear: and Missing:, and exact quotes from the client unchanged. Reply only with a JSON list."},
-                      {"role": "user", "content": text}]).choices[0].message.content
+        out = chat([{"role": "system", "content": task + f" IMPORTANT: write every sentence you produce in {lang}, even if the input is in another language. Keep JSON keys, the prefixes Unclear: and Missing:, and exact quotes from the client unchanged. Reply only with a JSON list."},
+                      {"role": "user", "content": text}])
         try:
             items = json.loads(re.search(r"\[.*\]", out, re.S).group())
             if isinstance(items, list):
