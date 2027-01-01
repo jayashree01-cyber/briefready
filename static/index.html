@@ -18,7 +18,16 @@ button:disabled{opacity:.5}
 li{list-style:none;display:flex;gap:8px;align-items:center;margin:6px 0}
 li input:not([type]){flex:1;padding:8px;border:1px solid #ddd6fe;border-radius:8px;font:inherit}
 #print{display:none;white-space:pre-wrap}
-@media print{#root{display:none}#print{display:block}}
+body{min-height:100vh;background:var(--bg,linear-gradient(135deg,#a78bfa,#f9a8d4,#fdba74)) fixed}
+header{position:relative;background:var(--top,linear-gradient(120deg,#6d28d9,#db2777,#f97316))}
+.dots{position:absolute;top:10px;right:12px;margin:0;font-size:22px;background:#ffffff33}
+.menu{position:absolute;top:58px;right:12px;z-index:5;background:white;color:#1e1b4b;border-radius:14px;padding:12px;width:210px;text-align:left;box-shadow:0 10px 30px #0005}
+.menu button{display:block;width:100%;text-align:left}
+.menu .swatch{display:inline-block;width:38px;height:38px;border-radius:50%;margin:6px 8px 0 0;border:2px solid #1e1b4b}
+body.dark .card,body.dark .menu{background:#1f1b33;color:#f5f3ff}
+body.dark .item{color:#1e1b4b}
+body.dark textarea,body.dark input{background:#2b2645;color:#f5f3ff}
+@media print{body{background:white}#root{display:none}#print{display:block}}
 </style>
 <div id="root"></div>
 <div id="print"></div>
@@ -34,6 +43,45 @@ function colour(line) {
   if (line.startsWith("- Missing")) return "item red";
   if (line.startsWith("- ")) return "item green";
   return "item blue";
+}
+
+const THEMES = [
+  ["Sunset", "linear-gradient(135deg,#a78bfa,#f9a8d4,#fdba74)", "linear-gradient(120deg,#6d28d9,#db2777,#f97316)"],
+  ["Ocean", "linear-gradient(135deg,#67e8f9,#93c5fd,#c4b5fd)", "linear-gradient(120deg,#0e7490,#2563eb,#7c3aed)"],
+  ["Forest", "linear-gradient(135deg,#bef264,#6ee7b7,#5eead4)", "linear-gradient(120deg,#166534,#059669,#0d9488)"],
+  ["Candy", "linear-gradient(135deg,#fde047,#fb7185,#c084fc)", "linear-gradient(120deg,#be123c,#c026d3,#7c3aed)"]
+];
+function read(key, other) {
+  try { return localStorage.getItem(key) || other; } catch (e) { return other; }
+}
+
+function Menu() {
+  const [open, setOpen] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [theme, setTheme] = useState(read("theme", "Sunset"));
+  const [dark, setDark] = useState(read("dark", "no") === "yes");
+  React.useEffect(() => {
+    const t = THEMES.find(x => x[0] === theme) || THEMES[0];
+    document.body.style.setProperty("--bg", t[1]);
+    document.body.style.setProperty("--top", t[2]);
+    document.body.classList.toggle("dark", dark);
+    try { localStorage.setItem("theme", theme); localStorage.setItem("dark", dark ? "yes" : "no"); } catch (e) {}
+  }, [theme, dark]);
+  return (
+    <div>
+      <button className="dots" aria-label="Menu" onClick={() => setOpen(!open)}>⋮</button>
+      {open && <div className="menu">
+        <button onClick={() => location.reload()}>🆕 New brief</button>
+        <button onClick={() => { const el = document.getElementById("history"); if (el) el.scrollIntoView({behavior: "smooth"}); else alert("No history yet."); setOpen(false); }}>🕘 History</button>
+        <button onClick={() => setSettings(!settings)}>⚙️ Settings</button>
+        {settings && <div>
+          <p>Theme: {theme}</p>
+          {THEMES.map(t => <span key={t[0]} title={t[0]} className="swatch" style={{background: t[1]}} onClick={() => setTheme(t[0])} />)}
+          <button onClick={() => setDark(!dark)}>{dark ? "☀️ Light mode" : "🌙 Dark mode"}</button>
+        </div>}
+      </div>}
+    </div>
+  );
 }
 
 function App() {
@@ -102,6 +150,7 @@ function App() {
   return (
     <div>
       <header>
+        <Menu />
         <h1>📝 BriefReady</h1>
         <p>Don’t guess. Show proof. Ask.</p>
       </header>
@@ -144,7 +193,7 @@ function App() {
             <p>{note}</p>
           </div>
         </div>}
-        {history.length > 0 && <div className="card">
+        {history.length > 0 && <div className="card" id="history">
           <h3>Version history</h3>
           {history.map((v, i) => <div key={i} className="item blue">
             {v.time} {" "}
