@@ -1,0 +1,249 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BriefReady</title>
+<style>
+body{margin:0;font-family:Segoe UI,Arial;background:#f4f3ff;color:#1e1b4b}
+header{background:linear-gradient(120deg,#6d28d9,#db2777,#f97316);color:white;padding:32px 16px;text-align:center}
+main{max-width:760px;margin:auto;padding:16px}
+.card{background:white;border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 6px 20px #6d28d922}
+textarea{width:100%;box-sizing:border-box;border:2px solid #ddd6fe;border-radius:10px;padding:10px;font:inherit}
+button{background:linear-gradient(90deg,#6d28d9,#db2777);color:white;border:0;border-radius:10px;padding:11px 20px;margin-top:10px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.item{border-left:6px solid;border-radius:8px;padding:10px;margin:8px 0}
+.green{border-color:#16a34a;background:#dcfce7}
+.orange{border-color:#f59e0b;background:#fef3c7}
+.red{border-color:#dc2626;background:#fee2e2}
+.blue{border-color:#2563eb;background:#dbeafe}
+li{list-style:none;display:flex;gap:8px;align-items:center;margin:6px 0}
+li input:not([type]){flex:1;padding:8px;border:1px solid #ddd6fe;border-radius:8px;font:inherit}
+#print{display:none;white-space:pre-wrap}
+body{min-height:100vh;background:var(--bg,linear-gradient(135deg,#a78bfa,#f9a8d4,#fdba74)) fixed}
+header{position:relative;background:var(--top,linear-gradient(120deg,#6d28d9,#db2777,#f97316))}
+.dots{position:absolute;top:10px;right:12px;margin:0;font-size:22px;background:#ffffff33}
+.menu{position:absolute;top:58px;right:12px;z-index:5;background:white;color:#1e1b4b;border-radius:14px;padding:12px;width:210px;text-align:left;box-shadow:0 10px 30px #0005}
+.menu button{display:block;width:100%;text-align:left}
+.menu .swatch{display:inline-block;width:38px;height:38px;border-radius:50%;margin:6px 8px 0 0;border:2px solid #1e1b4b}
+body.dark .card,body.dark .menu{background:#1f1b33;color:#f5f3ff}
+body.dark .item{color:#1e1b4b}
+body.dark textarea,body.dark input{background:#2b2645;color:#f5f3ff}
+@media print{body{background:white}#root{display:none}#print{display:block}}
+</style>
+<div id="root"></div>
+<div id="print"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState } = React;
+
+function colour(line) {
+  if (line.startsWith("- Unclear")) return "item orange";
+  if (line.startsWith("- Missing")) return "item red";
+  if (line.startsWith("- ")) return "item green";
+  return "item blue";
+}
+
+const THEMES = [
+  ["Sunset", "linear-gradient(135deg,#a78bfa,#f9a8d4,#fdba74)", "linear-gradient(120deg,#6d28d9,#db2777,#f97316)"],
+  ["Ocean", "linear-gradient(135deg,#67e8f9,#93c5fd,#c4b5fd)", "linear-gradient(120deg,#0e7490,#2563eb,#7c3aed)"],
+  ["Forest", "linear-gradient(135deg,#bef264,#6ee7b7,#5eead4)", "linear-gradient(120deg,#166534,#059669,#0d9488)"],
+  ["Candy", "linear-gradient(135deg,#fde047,#fb7185,#c084fc)", "linear-gradient(120deg,#be123c,#c026d3,#7c3aed)"]
+];
+function read(key, other) {
+  try { return localStorage.getItem(key) || other; } catch (e) { return other; }
+}
+
+function Menu() {
+  const [open, setOpen] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [theme, setTheme] = useState(read("theme", "Sunset"));
+  const [dark, setDark] = useState(read("dark", "no") === "yes");
+  React.useEffect(() => {
+    const t = THEMES.find(x => x[0] === theme) || THEMES[0];
+    document.body.style.setProperty("--bg", t[1]);
+    document.body.style.setProperty("--top", t[2]);
+    document.body.classList.toggle("dark", dark);
+    try { localStorage.setItem("theme", theme); localStorage.setItem("dark", dark ? "yes" : "no"); } catch (e) {}
+  }, [theme, dark]);
+  return (
+    <div>
+      <button className="dots" aria-label="Menu" onClick={() => setOpen(!open)}>⋮</button>
+      {open && <div className="menu">
+        <button onClick={() => location.reload()}>🆕 New brief</button>
+        <button onClick={() => { const el = document.getElementById("history"); if (el) el.scrollIntoView({behavior: "smooth"}); else alert("No history yet."); setOpen(false); }}>🕘 History</button>
+        <button onClick={() => setSettings(!settings)}>⚙️ Settings</button>
+        {settings && <div>
+          <p>Theme: {theme}</p>
+          {THEMES.map(t => <span key={t[0]} title={t[0]} className="swatch" style={{background: t[1]}} onClick={() => setTheme(t[0])} />)}
+          <button onClick={() => setDark(!dark)}>{dark ? "☀️ Light mode" : "🌙 Dark mode"}</button>
+        </div>}
+      </div>}
+    </div>
+  );
+}
+
+function App() {
+  const [msg, setMsg] = useState("");
+  const [brief, setBrief] = useState("");
+  const [reply, setReply] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const [replies, setReplies] = useState([]);
+  const [list, setList] = useState([]);
+  const [history, setHistory] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("briefHistory")) || []; } catch (e) { return []; }
+  });
+
+  const [approved, setApproved] = useState("");
+  const [listening, setListening] = useState(false);
+  const [lang, setLang] = useState("en-IN");
+  const mic = React.useRef(null);
+
+  function voice() {
+    if (listening) { mic.current.stop(); return; }
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Speech) { setNote("Voice input is not supported in this browser. Try Chrome."); return; }
+    const r = new Speech();
+    r.lang = lang;
+    r.continuous = true;
+    r.onresult = e => {
+      let said = "";
+      for (let i = e.resultIndex; i < e.results.length; i++)
+        if (e.results[i].isFinal) said += e.results[i][0].transcript;
+      if (said) setMsg(old => (old + " " + said).trim());
+    };
+    r.onerror = e => setNote("Microphone error: " + e.error);
+    r.onend = () => setListening(false);
+    mic.current = r;
+    r.start();
+    setListening(true);
+  }
+
+  function questionsOf(text) {
+    const part = (text.split("QUESTIONS")[1] || "").split("Agents:")[0];
+    return part.split("\n").map(l => l.trim()).filter(Boolean);
+  }
+  function toList(text) {
+    return questionsOf(text).map(q => ({text: q.replace(/^\d+\.\s*/, ""), done: false}));
+  }
+  function saveHistory(items) {
+    setHistory(items);
+    try { localStorage.setItem("briefHistory", JSON.stringify(items)); } catch (e) {}
+  }
+  function change(i, part) { setList(list.map((x, n) => n === i ? {...x, ...part} : x)); }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); setNote("📋 Copied!"); }
+    catch (e) { setNote("Copy failed. Select the text and copy it."); }
+  }
+  function pdf() {
+    const checks = list.map(x => (x.done ? "[x] " : "[ ] ") + x.text).join("\n");
+    document.getElementById("print").textContent = brief + "\n\nCHECKLIST\n" + checks;
+    window.print();
+  }
+
+  async function send(original, allReplies) {
+    const text = original + allReplies.map(r => "\nClient reply: " + r).join("");
+    if (!original.trim()) { setNote("Please paste the client message first."); return; }
+    setBusy(true);
+    setNote("🤖 Agents are working...");
+    try {
+      const res = await fetch("/api/analyse", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text: text})
+      });
+      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || "HTTP " + res.status); }
+      const data = await res.json();
+      setBrief(data.reply);
+      setList(toList(data.reply));
+      setReplies(allReplies);
+      setReply("");
+      saveHistory([{time: new Date().toLocaleString(), brief: data.reply, msg: original, replies: allReplies}, ...history].slice(0, 10));
+      setNote("✅ Done. Check the brief before copying.");
+    } catch (e) {
+      setNote("⚠️ Something went wrong: " + e.message);
+    }
+    setBusy(false);
+  }
+
+  const lines = brief.split("\n").filter(l => l.trim());
+
+  return (
+    <div>
+      <header>
+        <Menu />
+        <h1>📝 BriefReady</h1>
+        <p>Don’t guess. Show proof. Ask.</p>
+      </header>
+      <main>
+        <div className="card">
+          <h3>1. Paste the client’s message</h3>
+          <p>⚠️ Remove private data before you paste or speak. Messages are sent to an AI service and saved in this browser's history.</p>
+          <textarea rows="5" value={msg} onChange={e => setMsg(e.target.value)} placeholder="Hi, build a website for my bakery..." />
+          <button disabled={busy} onClick={() => send(msg, [])}>✨ Analyse request</button>{" "}
+          <button onClick={voice}>{listening ? "⏹ Stop" : "🎤 Speak"}</button>{" "}
+          <select value={lang} onChange={e => setLang(e.target.value)}>
+            <option value="en-IN">English</option>
+            <option value="ta-IN">தமிழ்</option>
+          </select>
+          <p>{note}</p>
+        </div>
+        {brief && <div>
+          <div className="card">
+            <h3>2. Review</h3>
+            {lines.map((l, i) => /^(CONFIRMED|UNCLEAR|QUESTIONS|Agents)/.test(l)
+              ? <h4 key={i}>{l}</h4>
+              : <div key={i} className={colour(l)}>{l.replace(/^- /, "")}</div>)}
+          </div>
+          <div className="card">
+            <h3>3. Edit and copy the brief</h3>
+            <textarea rows="12" value={brief} onChange={e => setBrief(e.target.value)} />
+            <button onClick={() => copyText(brief)}>📋 Copy brief</button>{" "}
+            <button onClick={() => copyText(questionsOf(brief).join("\n"))}>❓ Copy questions</button>{" "}
+            <button onClick={pdf}>📄 Export PDF</button>
+          </div>
+          <div className="card">
+            <h3>Approve and send</h3>
+            <p>Check the questions above, then approve. Any edit needs approval again.</p>
+            <button onClick={() => setApproved(brief)}>✅ Approve</button>
+            {approved === brief && <span>
+              {" "}<button onClick={() => window.open("https://wa.me/?text=" + encodeURIComponent(questionsOf(brief).join("\n")), "_blank")}>💬 Send on WhatsApp</button>
+              {" "}<button onClick={() => { location.href = "mailto:?subject=Questions about your project&body=" + encodeURIComponent(questionsOf(brief).join("\n")); }}>✉️ Send by email</button>
+            </span>}
+          </div>
+          <div className="card">
+            <h3>Checklist</h3>
+            <ul style={{padding: 0}}>
+              {list.map((x, i) => <li key={i}>
+                <input type="checkbox" checked={x.done} onChange={e => change(i, {done: e.target.checked})} />
+                <input value={x.text} onChange={e => change(i, {text: e.target.value})} />
+                <button onClick={() => setList(list.filter((_, n) => n !== i))}>✕</button>
+              </li>)}
+            </ul>
+            <button onClick={() => setList([...list, {text: "", done: false}])}>+ Add item</button>
+          </div>
+          <div className="card">
+            <h3>4. Client replied?</h3>
+            <textarea rows="3" value={reply} onChange={e => setReply(e.target.value)} placeholder="Paste the reply here" />
+            <button disabled={busy} onClick={() => reply.trim() ? send(msg, [...replies, reply]) : setNote("Paste the reply first.")}>🔄 Update brief</button>
+            <p>{note}</p>
+          </div>
+        </div>}
+        {history.length > 0 && <div className="card" id="history">
+          <h3>Version history</h3>
+          {history.map((v, i) => <div key={i} className="item blue">
+            {v.time} {" "}
+            <button onClick={() => { setBrief(v.brief); setMsg(v.msg); setReplies(v.replies); setList(toList(v.brief)); setNote("Version restored."); }}>Restore</button>
+          </div>)}
+        </div>}
+      </main>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
