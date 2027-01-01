@@ -20,11 +20,11 @@ class S(TypedDict):
 
 def language(text):
     if re.search(r"[\u0B80-\u0BFF]", text):
-        return "Tamil, written in Tamil script"
+        return "Tamil, written in Tamil script, never English (example: உங்களுக்கு எத்தனை பக்கங்கள் வேண்டும்?)"
     words = set(re.findall(r"[a-z]+", text.lower()))
     tanglish = {"venum", "vendum", "irukanum", "irukkanum", "enga", "engaluku", "namma", "oru", "illa", "iruku", "irukku", "pannanum", "pannunga", "kudunga", "seekiram", "mudichu", "nalla", "enna", "epdi", "romba", "venam", "aana", "sollunga", "podunga", "kadai", "evlo", "eppo", "panna", "pannu", "vechu", "kitta"}
     if words & tanglish or any(re.search(r"(unga|anum|kku)$", w) for w in words):
-        return "Tanglish (Tamil spoken language written in English letters, never Tamil script)"
+        return "Tanglish, which is Tamil written in English letters, never plain English and never Tamil script (example: Ungalukku ethana pages venum?)"
     return "English"
 
 def chat(messages):
